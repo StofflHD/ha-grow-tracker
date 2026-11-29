@@ -77,6 +77,13 @@ const I18N = {
     cutting_one: "1 cutting",
     no_cuttings: "No cuttings at the moment",
     edit_log: "Edit",
+    edit_group: "Edit all",
+    group_hint: "Changes apply to all {n} plants of this group.",
+    group_members: "Plants",
+    save_all: "Save for all {n}",
+    note_for_all: "Note for all",
+    group_saved: "Saved for {n} plants",
+    group_date_invalid: "For at least one plant the date is before the start of its current phase or location. Nothing was changed.",
     expand: "Show plants",
     collapse: "Hide plants",
     n_plants: "{n} plants",
@@ -179,6 +186,13 @@ const I18N = {
     cutting_one: "1 Steckling",
     no_cuttings: "Aktuell keine Stecklinge",
     edit_log: "Bearbeiten",
+    edit_group: "Alle bearbeiten",
+    group_hint: "Änderungen gelten für alle {n} Pflanzen dieser Gruppe.",
+    group_members: "Pflanzen",
+    save_all: "Für alle {n} speichern",
+    note_for_all: "Notiz für alle",
+    group_saved: "Für {n} Pflanzen gespeichert",
+    group_date_invalid: "Das Datum liegt bei mindestens einer Pflanze vor dem Beginn ihrer aktuellen Phase bzw. ihres aktuellen Standorts. Es wurde nichts geändert.",
     expand: "Pflanzen anzeigen",
     collapse: "Pflanzen ausblenden",
     n_plants: "{n} Pflanzen",
@@ -262,6 +276,10 @@ class GrowTrackerPanel extends HTMLElement {
     this._built = false;
     // Aufgeklappte Stecklings-Gruppen (bleiben bei Live-Updates offen)
     this._expanded = new Set();
+    // Gruppenschlüssel → Pflanzen-IDs (bei jeder Übersicht neu gefüllt)
+    this._groupMembers = new Map();
+    // Geöffneter Gruppen-Dialog: IDs der bearbeiteten Pflanzen
+    this._groupIds = null;
   }
 
   // --- Eigenschaften, die Home Assistant setzt ------------------------------
@@ -419,6 +437,12 @@ class GrowTrackerPanel extends HTMLElement {
       if (ev.target.id === "overlay") this._closeDialog();
     });
     this.shadowRoot.getElementById("main").addEventListener("click", (ev) => {
+      const groupEdit = ev.target.closest("[data-group-edit]");
+      if (groupEdit) {
+        const ids = this._groupMembers.get(groupEdit.dataset.groupEdit);
+        if (ids?.length) this._openGroupDialog(ids);
+        return;
+      }
       const group = ev.target.closest("[data-group]");
       if (group) {
         const key = group.dataset.group;
@@ -444,7 +468,12 @@ class GrowTrackerPanel extends HTMLElement {
     this.shadowRoot.querySelector(".title").textContent = this._t("title");
     this.shadowRoot.getElementById("manage").textContent = this._t("manage");
     this._renderMain();
-    if (this._selectedId) {
+    if (this._groupIds) {
+      // Gruppe über die Pflanzen-IDs verfolgen – nach einem Phasenwechsel ändert sich ihr Schlüssel
+      this._groupIds = this._groupIds.filter((id) => this._plant(id));
+      if (this._groupIds.length) this._renderGroupInfo();
+      else this._closeDialog();
+    } else if (this._selectedId) {
       if (this._plant(this._selectedId)) {
         this._renderDialogInfo();
       } else {
@@ -474,6 +503,7 @@ class GrowTrackerPanel extends HTMLElement {
       return;
     }
 
+    this._groupMembers.clear();
     const plants = this._data.plants;
     const counts = {};
     for (const p of plants) counts[p.phase] = (counts[p.phase] || 0) + 1;
@@ -613,8 +643,15 @@ class GrowTrackerPanel extends HTMLElement {
           .join("")}</div>`
       : "";
 
+    // Mitglieder merken, damit "Alle bearbeiten" dieselben Pflanzen öffnet
+    this._groupMembers.set(
+      key,
+      members.map((m) => m.id)
+    );
+
     return `
       <div class="group">
+        <div class="group-head-row">
         <button class="plant group-head" data-group="${esc(key)}" aria-expanded="${expanded}"
           title="${esc(this._t(expanded ? "collapse" : "expand"))}">
           <span class="dot" style="background:${PHASE_COLORS[first.phase]}"></span>
@@ -637,6 +674,9 @@ class GrowTrackerPanel extends HTMLElement {
           </span>
           <span class="chevron" aria-hidden="true">${expanded ? "▾" : "▸"}</span>
         </button>
+        <button class="icon-button group-edit" data-group-edit="${esc(key)}"
+          aria-label="${esc(this._t("edit_group"))}" title="${esc(this._t("edit_group"))}">✎</button>
+        </div>
         ${memberRows}
       </div>`;
   }
@@ -677,6 +717,7 @@ class GrowTrackerPanel extends HTMLElement {
 
   _openDialog(id) {
     this._selectedId = id;
+    this._groupIds = null;
     this._edit = null;
     this.shadowRoot.getElementById("overlay").classList.remove("hidden");
     this._renderDialogInfo();
@@ -684,8 +725,186 @@ class GrowTrackerPanel extends HTMLElement {
     this.shadowRoot.querySelector(".dialog-body").scrollTop = 0;
   }
 
+  // --- Gruppen-Dialog: mehrere gleiche Pflanzen zusammen bearbeiten ---------------
+
+  _groupPlants() {
+    return (this._groupIds || []).map((id) => this._plant(id)).filter(Boolean);
+  }
+
+  _openGroupDialog(ids) {
+    this._selectedId = null;
+    this._groupIds = [...ids];
+    this._edit = null;
+    this.shadowRoot.getElementById("overlay").classList.remove("hidden");
+    this._renderGroupInfo();
+    this._renderGroupForms();
+    this.shadowRoot.querySelector(".dialog-body").scrollTop = 0;
+  }
+
+  _renderGroupInfo() {
+    const plants = this._groupPlants();
+    if (!plants.length) return;
+    const first = plants[0];
+    const sorted = plants.slice().sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    const locations = [...new Set(plants.map((p) => p.location_name).filter(Boolean))];
+
+    // Gleicher Titel wie die Gruppe in der Übersicht (Stecklinge: Name der Mutter)
+    const cuttings = first.origin === "cutting" && (first.mother_id || first.mother_name);
+    const title = cuttings
+      ? this._plant(first.mother_id)?.name || first.mother_name
+      : baseName(first.name);
+    this.shadowRoot.getElementById("dlg-title").innerHTML = `
+      <div class="dlg-name">${esc(title)} <span class="count-badge">${cuttings ? "✂ " : ""}×${
+      plants.length
+    }</span></div>
+      <div class="secondary">${[
+        first.phenotype && `${this._t("phenotype")}: ${first.phenotype}`,
+        first.strain && `${this._t("breeder")}: ${first.strain}`,
+        locations.join(", "),
+      ]
+        .filter(Boolean)
+        .map(esc)
+        .join(" · ")}</div>`;
+
+    const counts = {};
+    for (const p of plants) counts[p.phase] = (counts[p.phase] || 0) + 1;
+    const summary = PHASES.filter((ph) => counts[ph])
+      .map((ph) => `<span class="summary-item">${this._phaseChip(ph)}<b>${counts[ph]}</b></span>`)
+      .join("");
+
+    this.shadowRoot.getElementById("dlg-info").innerHTML = `
+      <p class="secondary">${esc(this._t("group_hint", { n: plants.length }))}</p>
+      <div class="summary">${summary}</div>
+      <h3>${esc(this._t("group_members"))}</h3>
+      <ul class="list">${sorted
+        .map(
+          (p) => `
+          <li>
+            <a class="link" data-plant="${esc(p.id)}">${esc(p.name)}</a>
+            <span>${this._phaseChip(p.phase)} <span class="secondary small">${esc(
+            this._t("since")
+          )} ${this._date(p.phase_start)}</span></span>
+          </li>`
+        )
+        .join("")}</ul>`;
+  }
+
+  _renderGroupForms() {
+    const plants = this._groupPlants();
+    if (!plants.length) return;
+    const today = this._data.today;
+    const nowLocal = this._localInput(new Date());
+    const commonPhase = plants.every((p) => p.phase === plants[0].phase) ? plants[0].phase : null;
+    const commonLocation = plants.every((p) => p.location_id === plants[0].location_id)
+      ? plants[0].location_id
+      : null;
+
+    const phaseOptions = PHASES.map(
+      (ph) =>
+        `<option value="${ph}" ${ph === commonPhase ? "selected" : ""}>${esc(this._t(`phases.${ph}`))}</option>`
+    ).join("");
+    const locationOptions = this._data.locations
+      .map(
+        (l) =>
+          `<option value="${esc(l.name)}" ${l.id === commonLocation ? "selected" : ""}>${esc(l.name)}</option>`
+      )
+      .join("");
+
+    this.shadowRoot.getElementById("dlg-forms").innerHTML = `
+      <div class="forms">
+        <form data-action="set_phase">
+          <h3>${esc(this._t("change_phase"))}</h3>
+          <div class="row">
+            <select name="phase">${phaseOptions}</select>
+            <input type="date" name="date" value="${today}" max="${today}">
+          </div>
+          <button class="primary" type="submit">${esc(this._t("save_all", { n: plants.length }))}</button>
+        </form>
+        <form data-action="set_location">
+          <h3>${esc(this._t("change_location"))}</h3>
+          <div class="row">
+            <select name="location">${locationOptions}</select>
+            <input type="date" name="date" value="${today}" max="${today}">
+          </div>
+          <button class="primary" type="submit">${esc(this._t("save_all", { n: plants.length }))}</button>
+        </form>
+        <form data-action="add_note" class="wide" data-default-time="${nowLocal}">
+          <h3>${esc(this._t("note_for_all"))}</h3>
+          <div class="row">
+            <label class="note-time">${esc(this._t("note_time"))}
+              <input type="datetime-local" name="date" value="${nowLocal}" max="${nowLocal}">
+            </label>
+          </div>
+          <textarea name="note" rows="3" required placeholder="${esc(this._t("note_placeholder"))}"
+            aria-label="${esc(this._t("note_for_all"))}"></textarea>
+          <button class="primary" type="submit">${esc(this._t("save_all", { n: plants.length }))}</button>
+        </form>
+      </div>
+      <div class="status" id="status" role="status"></div>
+    `;
+    this.shadowRoot
+      .getElementById("dlg-forms")
+      .querySelectorAll("form")
+      .forEach((form) =>
+        form.addEventListener("submit", (ev) => {
+          ev.preventDefault();
+          this._submitGroup(form);
+        })
+      );
+  }
+
+  async _submitGroup(form) {
+    const plants = this._groupPlants();
+    if (!plants.length) return;
+    const action = form.dataset.action;
+    const fd = new FormData(form);
+    const status = this.shadowRoot.getElementById("status");
+    const data = { entity_id: plants.map((p) => p.phase_entity_id).filter(Boolean) };
+
+    // Vorab prüfen, damit nie nur ein Teil der Gruppe geändert wird
+    let invalid = false;
+    if (action === "set_phase") {
+      data.phase = fd.get("phase");
+      if (fd.get("date")) data.date = fd.get("date");
+      const date = data.date || this._data.today;
+      invalid = plants.some((p) => date < p.phase_start);
+    } else if (action === "set_location") {
+      data.location = fd.get("location");
+      if (fd.get("date")) data.date = fd.get("date");
+      const date = data.date || this._data.today;
+      invalid = plants.some((p) => date < p.location_start);
+    } else if (action === "add_note") {
+      data.note = String(fd.get("note")).trim();
+      if (!data.note) return;
+      const when = fd.get("date");
+      if (when && when !== form.dataset.defaultTime) data.date = when;
+    }
+    if (invalid) {
+      status.className = "status error";
+      status.textContent = this._t("group_date_invalid");
+      return;
+    }
+
+    const buttons = form.querySelectorAll("button");
+    buttons.forEach((b) => (b.disabled = true));
+    status.className = "status";
+    status.textContent = "";
+    try {
+      await this._hass.callService("grow_tracker", action, data);
+      this._renderGroupForms();
+      const fresh = this.shadowRoot.getElementById("status");
+      fresh.className = "status ok";
+      fresh.textContent = `✓ ${this._t("group_saved", { n: data.entity_id.length })}`;
+    } catch (err) {
+      status.className = "status error";
+      status.textContent = err?.message || String(err);
+      buttons.forEach((b) => (b.disabled = false));
+    }
+  }
+
   _closeDialog() {
     this._selectedId = null;
+    this._groupIds = null;
     this._edit = null;
     this.shadowRoot.getElementById("overlay").classList.add("hidden");
   }
@@ -1430,6 +1649,11 @@ const STYLES = `
     color: var(--secondary-text-color);
   }
   .chevron { flex: none; width: 20px; text-align: center; font-size: 18px; color: var(--secondary-text-color); }
+  .group-head-row { display: flex; align-items: stretch; border-top: 1px solid var(--divider-color); }
+  .group-head-row .plant { border-top: none; flex: 1; min-width: 0; }
+  .group-head .plant-name { white-space: normal; overflow-wrap: anywhere; }
+  .group-edit { flex: none; align-self: center; margin-right: 8px; font-size: 16px; color: var(--secondary-text-color); }
+  .group-edit:hover { color: var(--primary-color); }
   .group-members { background: color-mix(in srgb, var(--secondary-background-color) 50%, transparent); }
   .group-members .plant { padding-left: 38px; }
   .plant-main { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }

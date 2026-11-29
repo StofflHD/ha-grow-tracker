@@ -16,6 +16,9 @@ changes come from automations or actions – and follows your Home Assistant the
   - **Cuttings** from the same mother, e.g. *Gelato #41 ✂ ×5*
   - **Plants from seed** with the same strain (ignoring the `#n` number), breeder/cutter and phenotype, e.g. *Zombie Kush ×10*
   - Mother plants are never grouped.
+  - **✎ Edit all** next to a group opens a dialog for the whole group: change phase or location (with date) or add a
+    note for all of its plants at once – e.g. move all cuttings to drying. The date is checked for every plant first,
+    so either all plants are changed or none.
 - **Settings** (top right) opens the integration page to add locations and plants.
 
 You can hide or move the panel entry like any other sidebar item (long-press the *Home Assistant* title in the sidebar).

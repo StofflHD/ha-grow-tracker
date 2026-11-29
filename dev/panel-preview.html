@@ -158,12 +158,24 @@
     async callService(domain, service, svcData) {
       window.serviceCalls.push({ domain, service, svcData });
       if (svcData.date === "2020-01-01") throw new Error("Datum liegt vor dem aktuellen Eintrag");
-      const p = data.plants.find((x) => x.phase_entity_id === svcData.entity_id && x.id === window.__sel);
-      if (service === "add_note" && p) {
-        p.notes.push({ id: `${p.id}_n${Date.now()}`, date: svcData.date ? new Date(svcData.date).toISOString() : new Date().toISOString(), phase: p.phase, day: p.days_total, text: svcData.note });
-        p.notes.sort((a, b) => new Date(a.date) - new Date(b.date));
+      // Wie in HA: entity_id kann eine einzelne ID oder eine Liste sein
+      const ids = [].concat(svcData.entity_id);
+      for (const p of data.plants.filter((x) => ids.includes(x.phase_entity_id))) {
+        const date = svcData.date || data.today;
+        if (service === "add_note") {
+          p.notes.push({ id: `${p.id}_n${Date.now()}`, date: svcData.date ? new Date(svcData.date).toISOString() : new Date().toISOString(), phase: p.phase, day: p.days_total, text: svcData.note });
+          p.notes.sort((a, b) => new Date(a.date) - new Date(b.date));
+        }
+        if (service === "set_phase") {
+          p.phase = svcData.phase; p.phase_start = date; p.days_in_phase = 0; p.week_in_phase = 1;
+          p.history.push({ phase: svcData.phase, start: date });
+        }
+        if (service === "set_location") {
+          const loc = data.locations.find((l) => l.name === svcData.location);
+          p.location_id = loc.id; p.location_name = loc.name; p.location_start = date; p.days_at_location = 0;
+          p.location_history.push({ location_id: loc.id, location: loc.name, start: date });
+        }
       }
-      if (service === "set_phase" && p) { p.phase = svcData.phase; p.history.push({ phase: svcData.phase, start: svcData.date }); }
       setTimeout(window.__push, 10);
     },
   };
