@@ -80,12 +80,14 @@
             "phase": "Current phase",
             "location": "Location",
             "start_date": "Start of current phase",
-            "flower_weeks": "Expected flowering time (weeks)"
+            "flower_weeks": "Expected flowering time (weeks)",
+            "curing_weeks": "Curing time (weeks)"
           },
           "data_description": {
             "count": "Create several plants of the same strain at once, e.g. for several seeds. They are named \"Strain #1\", \"Strain #2\" … (existing numbers are continued).",
             "strain": "Leave empty for cuttings to inherit the mother's breeder/cutter.",
             "phenotype": "e.g. #3 or Purple Pheno. Leave empty for cuttings to inherit the mother's phenotype.",
+            "curing_weeks": "After this time in curing, Grow Tracker notifies you that curing is complete.",
             "mother": "Leave empty for plants grown from seed.",
             "phase": "Leave empty: germination (seed) or rooting (cutting).",
             "start_date": "Leave empty for today."
@@ -98,7 +100,8 @@
             "name": "Strain",
             "strain": "Breeder/Cutter",
             "phenotype": "Phenotype",
-            "flower_weeks": "Expected flowering time (weeks)"
+            "flower_weeks": "Expected flowering time (weeks)",
+            "curing_weeks": "Curing time (weeks)"
           }
         }
       },

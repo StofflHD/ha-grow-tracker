@@ -35,6 +35,7 @@ CONF_STRAIN = "strain"
 CONF_PHENOTYPE = "phenotype"
 CONF_START_DATE = "start_date"
 CONF_FLOWER_WEEKS = "flower_weeks"
+CONF_CURING_WEEKS = "curing_weeks"
 # Anzahl gleicher Pflanzen beim Anlegen (wird nicht gespeichert)
 CONF_COUNT = "count"
 CONF_LOCATION = "location"
@@ -45,6 +46,7 @@ CONF_MOTHER_NAME = "mother_name"
 CONF_LOGGED_CUTTING = "logged_cutting"
 
 DEFAULT_FLOWER_WEEKS = 9
+DEFAULT_CURING_WEEKS = 8
 
 PHASE_GERMINATION = "germination"
 PHASE_ROOTING = "rooting"
@@ -94,6 +96,9 @@ EVENT_PHASE_CHANGED = f"{DOMAIN}_phase_changed"
 EVENT_LOCATION_CHANGED = f"{DOMAIN}_location_changed"
 EVENT_NOTE_ADDED = f"{DOMAIN}_note_added"
 EVENT_CUTTINGS_TAKEN = f"{DOMAIN}_cuttings_taken"
+EVENT_CURING_COMPLETE = f"{DOMAIN}_curing_complete"
+# Eine gemeinsame Benachrichtigung für alle Pflanzen mit abgeschlossenem Curing
+CURING_NOTIFICATION_ID = f"{DOMAIN}_curing_complete"
 
 SERVICE_SET_PHASE = "set_phase"
 SERVICE_SET_LOCATION = "set_location"

@@ -14,6 +14,7 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    CONF_CURING_WEEKS,
     CONF_FLOWER_WEEKS,
     CONF_LOCATION,
     CONF_LOGGED_CUTTING,
@@ -23,6 +24,7 @@ from .const import (
     CONF_PHENOTYPE,
     CONF_START_DATE,
     CONF_STRAIN,
+    DEFAULT_CURING_WEEKS,
     DEFAULT_FLOWER_WEEKS,
     DOMAIN,
     EVENT_CUTTINGS_TAKEN,
@@ -30,6 +32,7 @@ from .const import (
     EVENT_NOTE_ADDED,
     EVENT_PHASE_CHANGED,
     MAX_NOTES,
+    PHASE_CURING,
     PHASE_FLOWERING,
     PHASE_GERMINATION,
     PHASE_MOTHER,
@@ -245,6 +248,22 @@ class GrowPlant:
             return None
         return self.phase_start + timedelta(weeks=self.flower_weeks)
 
+    @property
+    def curing_weeks(self) -> int:
+        return int(self.subentry.data.get(CONF_CURING_WEEKS, DEFAULT_CURING_WEEKS))
+
+    @property
+    def curing_end(self) -> date | None:
+        """Ende des Curings (nur in der Phase Curing)."""
+        if self.phase != PHASE_CURING:
+            return None
+        return self.phase_start + timedelta(weeks=self.curing_weeks)
+
+    @property
+    def curing_complete(self) -> bool:
+        end = self.curing_end
+        return end is not None and _today() >= end
+
     def phase_durations(self) -> dict[str, int]:
         return _durations(self.history, "phase")
 
@@ -435,6 +454,7 @@ class GrowPlant:
                 CONF_PHASE: PHASE_ROOTING,
                 CONF_START_DATE: start.isoformat(),
                 CONF_FLOWER_WEEKS: self.flower_weeks,
+                CONF_CURING_WEEKS: self.curing_weeks,
             }
             if location_id:
                 data[CONF_LOCATION] = location_id

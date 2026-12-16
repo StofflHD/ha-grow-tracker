@@ -14,7 +14,7 @@ You find the exact IDs on the device page (*Settings → Devices & services → 
 
 | Entity | State | Attributes |
 |---|---|---|
-| `select.<plant>_phase` | current phase (selectable) | `strain` (breeder/cutter), `phenotype`, `origin` (`seed`/`cutting`), `mother`, `location`, `grow_start`, `phase_start`, `history`, `phase_durations_days` |
+| `select.<plant>_phase` | current phase (selectable) | `strain` (breeder/cutter), `phenotype`, `origin` (`seed`/`cutting`), `mother`, `location`, `grow_start`, `phase_start`, `history`, `phase_durations_days`, `curing_weeks`, `curing_end`, `curing_complete` |
 | `select.<plant>_location` | current location (selectable) | `since`, `days_at_location`, `history` |
 | `sensor.<plant>_days_total` | days since the first phase entry | |
 | `sensor.<plant>_days_in_phase` | days in the current phase | |

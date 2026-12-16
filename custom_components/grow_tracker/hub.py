@@ -8,6 +8,7 @@ import re
 from types import MappingProxyType
 from typing import Any
 
+from homeassistant.components import persistent_notification
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ServiceValidationError
@@ -18,6 +19,7 @@ from homeassistant.helpers.storage import Store
 
 from .const import (
     CONF_AREA,
+    CONF_CURING_WEEKS,
     CONF_FLOWER_WEEKS,
     CONF_LOCATION_TYPE,
     CONF_LOGGED_CUTTING,
@@ -25,9 +27,14 @@ from .const import (
     CONF_MOTHER_NAME,
     CONF_PHENOTYPE,
     CONF_STRAIN,
+    CURING_NOTIFICATION_ID,
+    DEFAULT_CURING_WEEKS,
+    DEFAULT_FLOWER_WEEKS,
     DOMAIN,
+    EVENT_CURING_COMPLETE,
     LOCATION_TYPE_OTHER,
     LOCATION_TYPE_PROPAGATION,
+    PHASE_CURING,
     SIGNAL_PANEL_UPDATE,
     SIGNAL_UPDATE,
     STORAGE_KEY,
@@ -38,7 +45,11 @@ from .const import (
 from .plant import GrowPlant
 
 # Felder, die von der Mutter an ihre Stecklinge weitergegeben werden
-PROPAGATED_FIELDS = (CONF_STRAIN, CONF_PHENOTYPE, CONF_FLOWER_WEEKS)
+PROPAGATED_FIELDS = (CONF_STRAIN, CONF_PHENOTYPE, CONF_FLOWER_WEEKS, CONF_CURING_WEEKS)
+FIELD_DEFAULTS = {
+    CONF_FLOWER_WEEKS: DEFAULT_FLOWER_WEEKS,
+    CONF_CURING_WEEKS: DEFAULT_CURING_WEEKS,
+}
 
 
 @callback
@@ -65,8 +76,11 @@ def async_propagate_to_cuttings(
 
         data = dict(child.data)
         for key in PROPAGATED_FIELDS:
-            old, new = old_data.get(key), new_data.get(key)
-            if old == new or data.get(key) not in (old, None):
+            # Felder mit Vorgabewert über ihren wirksamen Wert vergleichen – sonst gilt ein
+            # gespeicherter Vorgabewert beim Steckling fälschlich als individuell geändert
+            default = FIELD_DEFAULTS.get(key)
+            old, new = old_data.get(key, default), new_data.get(key, default)
+            if old == new or data.get(key, default) not in (old, None):
                 continue
             if new is None:
                 data.pop(key, None)
@@ -207,11 +221,70 @@ class GrowHub:
     async def async_save_and_notify(self) -> None:
         await self.async_save()
         self.async_notify()
+        await self.async_check_curing()
 
     @callback
     def async_notify(self) -> None:
         async_dispatcher_send(self.hass, SIGNAL_UPDATE.format(self.entry.entry_id))
         async_dispatcher_send(self.hass, SIGNAL_PANEL_UPDATE)
+
+    async def async_check_curing(self) -> None:
+        """Hinweis, wenn Pflanzen ihre Curing-Dauer erreicht haben.
+
+        Pro Pflanze und Curing-Durchgang wird einmal ein Event ausgelöst (gemerkt in den
+        Pflanzendaten, übersteht Neustarts). Die gemeinsame Benachrichtigung wird nur neu
+        erstellt, wenn eine weitere Pflanze fertig wird – schließt der Nutzer sie, bleibt
+        sie zu. Sind keine Pflanzen mehr im abgeschlossenen Curing, verschwindet sie.
+        """
+        complete = [p for p in self.plants.values() if p.curing_complete]
+        newly_complete = []
+        changed = False
+        for plant in self.plants.values():
+            marker = plant.phase_start.isoformat() if plant.curing_complete else None
+            if marker and plant.data.get("curing_notified") != marker:
+                plant.data["curing_notified"] = marker
+                newly_complete.append(plant)
+                changed = True
+            elif not marker and plant.phase != PHASE_CURING and "curing_notified" in plant.data:
+                # Curing verlassen: beim nächsten Curing wieder benachrichtigen
+                del plant.data["curing_notified"]
+                changed = True
+
+        for plant in newly_complete:
+            self.hass.bus.async_fire(
+                EVENT_CURING_COMPLETE,
+                {
+                    "plant": plant.name,
+                    "plant_id": plant.subentry_id,
+                    "curing_start": plant.phase_start.isoformat(),
+                    "curing_weeks": plant.curing_weeks,
+                },
+            )
+
+        if newly_complete:
+            german = self.hass.config.language.startswith("de")
+            lines = "\n".join(
+                f"- **{p.name}**"
+                + (f" ({p.location_name})" if p.location_name else "")
+                + (f" – seit {p.days_in_phase} Tagen" if german else f" – for {p.days_in_phase} days")
+                for p in sorted(complete, key=lambda p: p.name)
+            )
+            persistent_notification.async_create(
+                self.hass,
+                (
+                    "Diese Pflanzen haben ihre Curing-Dauer erreicht:\n\n"
+                    if german
+                    else "These plants have reached their curing time:\n\n"
+                )
+                + lines,
+                title="Grow Tracker: Curing abgeschlossen" if german else "Grow Tracker: curing complete",
+                notification_id=CURING_NOTIFICATION_ID,
+            )
+        elif not complete:
+            persistent_notification.async_dismiss(self.hass, CURING_NOTIFICATION_ID)
+
+        if changed:
+            await self.async_save()
 
     @callback
     def async_start_midnight_updates(self) -> None:
@@ -220,6 +293,7 @@ class GrowHub:
         @callback
         def _midnight(_now: datetime) -> None:
             self.async_notify()
+            self.hass.async_create_task(self.async_check_curing())
 
         self.entry.async_on_unload(
             async_track_time_change(self.hass, _midnight, hour=0, minute=0, second=5)

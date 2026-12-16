@@ -36,6 +36,7 @@ from homeassistant.helpers.selector import (
 from .const import (
     CONF_AREA,
     CONF_COUNT,
+    CONF_CURING_WEEKS,
     CONF_FLOWER_WEEKS,
     CONF_LOCATION,
     CONF_LOCATION_TYPE,
@@ -46,6 +47,7 @@ from .const import (
     CONF_PHENOTYPE,
     CONF_START_DATE,
     CONF_STRAIN,
+    DEFAULT_CURING_WEEKS,
     DEFAULT_FLOWER_WEEKS,
     DOMAIN,
     LOCATION_TYPE_CURING,
@@ -65,6 +67,10 @@ from .hub import async_propagate_to_cuttings
 
 COUNT_SELECTOR = NumberSelector(
     NumberSelectorConfig(min=1, max=100, step=1, mode=NumberSelectorMode.BOX)
+)
+
+CURING_WEEKS_SELECTOR = NumberSelector(
+    NumberSelectorConfig(min=1, max=52, step=1, mode=NumberSelectorMode.BOX)
 )
 
 FLOWER_WEEKS_SELECTOR = NumberSelector(
@@ -300,6 +306,7 @@ class PlantSubentryFlow(ConfigSubentryFlow):
             name = data.pop(CONF_NAME).strip()
             count = int(data.pop(CONF_COUNT, 1))
             data[CONF_FLOWER_WEEKS] = int(data[CONF_FLOWER_WEEKS])
+            data[CONF_CURING_WEEKS] = int(data[CONF_CURING_WEEKS])
             if (mother := mothers.get(data.get(CONF_MOTHER, ""))) is not None:
                 data[CONF_MOTHER_NAME] = mother.name
                 # Breeder/Cutter und Phänotyp von der Mutter übernehmen, falls leer
@@ -351,6 +358,9 @@ class PlantSubentryFlow(ConfigSubentryFlow):
                 vol.Required(
                     CONF_FLOWER_WEEKS, default=DEFAULT_FLOWER_WEEKS
                 ): FLOWER_WEEKS_SELECTOR,
+                vol.Required(
+                    CONF_CURING_WEEKS, default=DEFAULT_CURING_WEEKS
+                ): CURING_WEEKS_SELECTOR,
             }
         )
         return self.async_show_form(step_id="user", data_schema=vol.Schema(fields))
@@ -366,6 +376,7 @@ class PlantSubentryFlow(ConfigSubentryFlow):
             data = dict(user_input)
             name = data.pop(CONF_NAME).strip()
             data[CONF_FLOWER_WEEKS] = int(data[CONF_FLOWER_WEEKS])
+            data[CONF_CURING_WEEKS] = int(data[CONF_CURING_WEEKS])
             new_data = {**subentry.data, **data}
             for optional in (CONF_STRAIN, CONF_PHENOTYPE):
                 if not data.get(optional):
@@ -398,6 +409,10 @@ class PlantSubentryFlow(ConfigSubentryFlow):
                 vol.Optional(CONF_STRAIN): TextSelector(),
                 vol.Optional(CONF_PHENOTYPE): TextSelector(),
                 vol.Required(CONF_FLOWER_WEEKS): FLOWER_WEEKS_SELECTOR,
+                vol.Required(
+                    CONF_CURING_WEEKS,
+                    default=subentry.data.get(CONF_CURING_WEEKS, DEFAULT_CURING_WEEKS),
+                ): CURING_WEEKS_SELECTOR,
             }
         )
         return self.async_show_form(
@@ -410,6 +425,9 @@ class PlantSubentryFlow(ConfigSubentryFlow):
                     CONF_PHENOTYPE: subentry.data.get(CONF_PHENOTYPE),
                     CONF_FLOWER_WEEKS: subentry.data.get(
                         CONF_FLOWER_WEEKS, DEFAULT_FLOWER_WEEKS
+                    ),
+                    CONF_CURING_WEEKS: subentry.data.get(
+                        CONF_CURING_WEEKS, DEFAULT_CURING_WEEKS
                     ),
                 },
             ),

@@ -40,6 +40,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: GrowConfigEntry) -> bool
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     hub.async_sync_areas()
     hub.async_start_midnight_updates()
+    await hub.async_check_curing()
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
 
     await async_register_panel(hass)

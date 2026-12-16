@@ -121,6 +121,11 @@ class GrowPhaseSelect(GrowSelectBase):
             "phase_start": self.plant.phase_start.isoformat(),
             "history": self.plant.history,
             "phase_durations_days": self.plant.phase_durations(),
+            "curing_weeks": self.plant.curing_weeks,
+            "curing_end": (
+                self.plant.curing_end.isoformat() if self.plant.curing_end else None
+            ),
+            "curing_complete": self.plant.curing_complete,
         }
 
     async def async_select_option(self, option: str) -> None:

@@ -8,6 +8,7 @@
 | `grow_tracker_location_changed` | `plant`, `plant_id`, `from_location`, `to_location`, `date` |
 | `grow_tracker_cuttings_taken` | `plant`, `plant_id`, `count`, `date`, `created_plants` |
 | `grow_tracker_note_added` | `plant`, `plant_id`, `id`, `date`, `location`, `phase`, `day`, `text` |
+| `grow_tracker_curing_complete` | `plant`, `plant_id`, `curing_start`, `curing_weeks` – once per plant when it reaches its curing time |
 
 Corrections of the history in the panel do **not** fire events.
 

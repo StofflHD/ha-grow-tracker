@@ -48,6 +48,10 @@ const I18N = {
     since_today: "since today",
     since_day_one: "for 1 day",
     since_days: "for {n} days",
+    curing_done: "done ✓",
+    curing_done_some: "{k} of {n} done",
+    curing_end: "Curing ends",
+    curing_in: "in {n} days",
     harvest_today: "Harvest due",
     harvest_over: "Harvest {n} days overdue",
     cuttings: "{n} cuttings",
@@ -157,6 +161,10 @@ const I18N = {
     since_today: "seit heute",
     since_day_one: "seit 1 Tag",
     since_days: "seit {n} Tagen",
+    curing_done: "fertig ✓",
+    curing_done_some: "{k} von {n} fertig",
+    curing_end: "Curing-Ende",
+    curing_in: "in {n} Tagen",
     harvest_today: "Ernte fällig",
     harvest_over: "Ernte seit {n} Tagen fällig",
     cuttings: "{n} Stecklinge",
@@ -375,6 +383,17 @@ class GrowTrackerPanel extends HTMLElement {
     return `<span class="chip" style="--chip:${PHASE_COLORS[phase] || "#888"}">${esc(
       this._t(`phases.${phase}`)
     )}</span>`;
+  }
+
+  _curingDoneText(plants) {
+    // " · fertig ✓" (alle) bzw. " · 3 von 5 fertig" (teilweise) – als HTML, Texte escaped
+    const done = plants.filter((p) => p.curing_complete).length;
+    if (!done) return "";
+    const text =
+      done === plants.length
+        ? this._t("curing_done")
+        : this._t("curing_done_some", { k: done, n: plants.length });
+    return ` · <span class="curing-done">${esc(text)}</span>`;
   }
 
   _sinceText(days) {
@@ -666,7 +685,7 @@ class GrowTrackerPanel extends HTMLElement {
             ${this._phaseChip(first.phase)}
             <span class="secondary small">${
               SINCE_PHASES.has(first.phase)
-                ? esc(this._sinceText(members.map((m) => m.days_in_phase)))
+                ? esc(this._sinceText(members.map((m) => m.days_in_phase))) + this._curingDoneText(members)
                 : `${esc(this._t("week"))} ${range(members.map((m) => m.week_in_phase))} · ${esc(
                     this._t("day")
                   )} ${range(members.map((m) => m.days_total))}`
@@ -705,7 +724,7 @@ class GrowTrackerPanel extends HTMLElement {
           ${this._phaseChip(p.phase)}
           <span class="secondary small">${
             SINCE_PHASES.has(p.phase)
-              ? esc(this._sinceText([p.days_in_phase]))
+              ? esc(this._sinceText([p.days_in_phase])) + this._curingDoneText([p])
               : `${esc(this._t("week"))} ${p.week_in_phase} · ${esc(this._t("day"))} ${p.days_total}`
           }</span>
         </span>
@@ -939,6 +958,13 @@ class GrowTrackerPanel extends HTMLElement {
       [this._t("in_phase"), `${p.days_in_phase} ${this._t("days")} (${this._t("week")} ${p.week_in_phase})`],
       [this._t("at_location"), `${p.days_at_location} ${this._t("days")}`],
     ];
+    if (p.curing_end) {
+      const left = Math.round((new Date(p.curing_end) - new Date(this._data.today)) / 86400000);
+      stats.push([
+        this._t("curing_end"),
+        `${this._date(p.curing_end)} – ${p.curing_complete ? this._t("curing_done") : this._t("curing_in", { n: left })}`,
+      ]);
+    }
     if (p.expected_harvest) {
       stats.push([this._t("expected_harvest"), `${this._date(p.expected_harvest)} – ${this._harvestText(p)}`]);
     }
@@ -1649,6 +1675,7 @@ const STYLES = `
     color: var(--secondary-text-color);
   }
   .chevron { flex: none; width: 20px; text-align: center; font-size: 18px; color: var(--secondary-text-color); }
+  .curing-done { color: var(--success-color, #43a047); font-weight: 500; }
   .group-head-row { display: flex; align-items: stretch; border-top: 1px solid var(--divider-color); }
   .group-head-row .plant { border-top: none; flex: 1; min-width: 0; }
   .group-head .plant-name { white-space: normal; overflow-wrap: anywhere; }
@@ -1656,9 +1683,9 @@ const STYLES = `
   .group-edit:hover { color: var(--primary-color); }
   .group-members { background: color-mix(in srgb, var(--secondary-background-color) 50%, transparent); }
   .group-members .plant { padding-left: 38px; }
-  .plant-main { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .plant-main { flex: 1 1 auto; display: flex; flex-direction: column; gap: 2px; min-width: 40%; }
   .plant-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .plant-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
+  .plant-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: 0 1 auto; min-width: 0; text-align: right; }
   .chip {
     display: inline-block;
     padding: 2px 8px;

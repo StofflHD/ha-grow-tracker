@@ -50,6 +50,7 @@ On *Settings → Devices & services → Grow Tracker* you find the buttons:
   | **Location** | |
   | **Start of current phase** | leave empty for today – use it for plants that are already growing |
   | **Expected flowering time (weeks)** | used for the expected harvest date |
+  | **Curing time (weeks)** | default 8 – after this time in phase *curing* you get a notification |
 
   For cuttings, empty *Breeder/Cutter* and *Phenotype* are taken from the mother.
 
