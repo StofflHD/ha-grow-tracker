@@ -7,7 +7,7 @@ changes come from automations or actions – and follows your Home Assistant the
 
 - At the top: how many plants are in which phase.
 - One **card per location** that currently has plants. Empty locations are hidden (a note below the cards says how many).
-- Per plant: strain, phenotype · breeder/cutter, phase, week in phase and day since start.
+- Per plant: strain, phenotype · breeder/cutter, phase, week and day in the current phase (days since start are in the plant details).
   - **Drying and curing:** instead of week and day, how long the plant has been in that phase (e.g. *for 5 days*).
     Once the curing time is reached, *done ✓* is shown (in groups e.g. *2 of 3 done*).
   - **Flowering:** progress bar and *Harvest in X days*.
